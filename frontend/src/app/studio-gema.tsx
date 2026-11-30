@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { MixtapeEditor, type MixtapeDraftTrack } from '@/components/mixtape-editor';
 import { TrackCover } from '@/components/track-cover';
 import { TrackPlayer } from '@/components/track-player';
-import type { Gema, Track } from '@/types';
+import type { Gema, GemaTrack, Track } from '@/types';
 import { createGema, getTracks, searchTracks } from '@/lib/api';
 import { saveGemaHistory } from '@/lib/gema-history';
 import { formatGemaOpeningDate } from '@/lib/gema-opening-date';
@@ -13,10 +14,28 @@ type StudioGemaProps = {
   replyTo?: Pick<Gema, 'slug' | 'sender' | 'track_title' | 'track_artist'>;
 };
 
+function trackKey(track: Track) {
+  return [track.title, track.artist, track.album].join('|').normalize('NFKC').toLowerCase();
+}
+
+function toGemaTrack(track: Track): GemaTrack {
+  return {
+    track_title: track.title,
+    track_artist: track.artist,
+    spotify_id: track.spotify_id,
+    spotify_url: track.spotify_url,
+    apple_music_url: track.apple_music_url,
+    cover_url: track.cover_url,
+  };
+}
+
 export function StudioGema({ replyTo }: StudioGemaProps) {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
+  const [mode, setMode] = useState<'single' | 'mixtape'>('single');
+  const [mixtapeTitle, setMixtapeTitle] = useState('');
+  const [mixtapeTracks, setMixtapeTracks] = useState<MixtapeDraftTrack[]>([]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -82,26 +101,41 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
     : [];
   const seenTracks = new Set<string>();
   const filteredTracks = [...localMatches, ...catalogTracks].filter(track => {
-    const key = [track.title, track.artist, track.album].join('|').normalize('NFKC').toLowerCase();
+    const key = trackKey(track);
     if (seenTracks.has(key)) return false;
     seenTracks.add(key);
     return true;
   });
 
+  const isMixtape = mode === 'mixtape';
+  const canSubmit = isMixtape ? mixtapeTracks.length >= 3 && Boolean(mixtapeTitle.trim()) : Boolean(selectedTrack);
+
+  const pickTrack = (track: Track) => {
+    if (isMixtape) {
+      setMixtapeTracks(current => current.length >= 5 || current.some(entry => trackKey(entry.track) === trackKey(track))
+        ? current
+        : [...current, { track, note: '' }]);
+      return;
+    }
+    setSelectedTrack(track);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedTrack) return;
+    if (!canSubmit) return;
+    const selection = isMixtape ? {
+      mixtape: {
+        title: mixtapeTitle.trim(),
+        tracks: mixtapeTracks.map(({ track, note }) => ({ ...toGemaTrack(track), note: note.trim() || undefined })),
+      },
+    } : selectedTrack && toGemaTrack(selectedTrack);
+    if (!selection) return;
 
     setSubmitError(null);
     setIsSubmitting(true);
     try {
       const newGema = await createGema({
-        track_title: selectedTrack.title,
-        track_artist: selectedTrack.artist,
-        spotify_id: selectedTrack.spotify_id,
-        spotify_url: selectedTrack.spotify_url,
-        apple_music_url: selectedTrack.apple_music_url,
-        cover_url: selectedTrack.cover_url,
+        ...selection,
         recipient: recipient.trim() || 'Seseorang',
         sender: sender.trim() || undefined,
         message: message.trim() || undefined,
@@ -158,10 +192,25 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                   </Link>
                 </p>
               )}
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">Jenis Gema</legend>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={!isMixtape} onChange={() => setMode('single')} /> Satu lagu</label>
+                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={isMixtape} onChange={() => setMode('mixtape')} /> Mixtape</label>
+                </div>
+              </fieldset>
+
+              {isMixtape && (
+                <label className="block space-y-2 text-sm font-semibold">
+                  <span>Judul Mixtape</span>
+                  <input required maxLength={80} value={mixtapeTitle} onChange={event => setMixtapeTitle(event.target.value)} placeholder="Buat nemenin hari beratmu" className="block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white" />
+                </label>
+              )}
+
               {/* 01 Track selection */}
               <div className="space-y-2.5">
                 <label htmlFor="track-search" className="block text-sm font-semibold leading-5 text-[var(--text)]">
-                  Pilih lagu
+                  {isMixtape ? 'Tambah lagu' : 'Pilih lagu'}
                 </label>
                 <div className="relative">
                   <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 grid w-11 place-items-center text-[var(--text-dim)]">
@@ -191,14 +240,17 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
 
                 <div className="space-y-2 max-h-64 overflow-y-auto">
                   {filteredTracks.map((track) => {
-                    const isSelected = selectedTrack?.id === track.id;
+                    const isSelected = isMixtape
+                      ? mixtapeTracks.some(entry => trackKey(entry.track) === trackKey(track))
+                      : selectedTrack?.id === track.id;
                     return (
                       <button
                         key={track.id}
                         type="button"
                         aria-pressed={isSelected}
-                        onClick={() => setSelectedTrack(track)}
-                        className={`w-full flex items-center gap-4 p-4 rounded-2xl text-left transition-all group ${
+                        disabled={isMixtape && (isSelected || mixtapeTracks.length >= 5)}
+                        onClick={() => pickTrack(track)}
+                        className={`w-full flex items-center gap-4 p-4 rounded-2xl text-left transition-all group disabled:cursor-default ${
                           isSelected
                             ? 'bg-[var(--card-hover)] border border-[var(--accent)]'
                             : 'bg-white/3 border border-white/5 hover:bg-white/8 hover:border-white/15'
@@ -243,7 +295,9 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                   )}
                 </div>
 
-                {selectedTrack && (
+                {isMixtape ? (
+                  <MixtapeEditor tracks={mixtapeTracks} onChange={setMixtapeTracks} />
+                ) : selectedTrack && (
                   <TrackPlayer
                     spotifyId={selectedTrack.spotify_id}
                     appleMusicUrl={selectedTrack.apple_music_url}
@@ -343,7 +397,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
               {/* Submit */}
               <button
                 type="submit"
-                disabled={isSubmitting || !selectedTrack}
+                disabled={isSubmitting || !canSubmit}
                 className="primary-action w-full"
               >
                 <span className="relative flex items-center justify-center gap-2">
@@ -353,7 +407,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                       Membuat gema…
                     </>
                   ) : (
-                    <>Buat gema</>
+                    <>{isMixtape ? 'Buat Mixtape' : 'Buat gema'}</>
                   )}
                 </span>
               </button>
@@ -392,8 +446,10 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
             <div className="p-6 space-y-4">
               <div className="bg-white/5 rounded-2xl p-4 border border-white/8 space-y-3">
                 <div className="font-semibold text-sm text-white">
-                  {createdGema.track_title}
-                  <span className="text-[var(--text-muted)] font-normal ml-2">· {createdGema.track_artist}</span>
+                  {createdGema.mixtape?.title ?? createdGema.track_title}
+                  <span className="text-[var(--text-muted)] font-normal ml-2">
+                    · {createdGema.mixtape ? `${createdGema.mixtape.tracks.length} lagu` : createdGema.track_artist}
+                  </span>
                 </div>
                 {createdGema.message && (
                   <p className="font-serif italic text-sm text-[var(--text-muted)] bg-white/3 rounded-xl p-3 border border-white/5">

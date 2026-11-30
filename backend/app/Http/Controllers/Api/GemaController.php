@@ -50,9 +50,16 @@ class GemaController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $appleMusicUrlRules = [
+            'nullable',
+            'string',
+            'max:500',
+            'regex:~\Ahttps://music\.apple\.com/[a-z]{2}/album/(?:[^/?#]+/)?[0-9]+\?i=[0-9]+\z~',
+        ];
+
         $validated = $request->validate([
-            'track_title' => 'required|string|max:255',
-            'track_artist' => 'required|string|max:255',
+            'track_title' => 'required_without:mixtape|nullable|string|max:255',
+            'track_artist' => 'required_without:mixtape|nullable|string|max:255',
             'recipient' => 'required|string|max:50',
             'sender' => 'nullable|string|max:50',
             'message' => 'nullable|string|max:180',
@@ -62,13 +69,19 @@ class GemaController extends Controller
             'reply_to' => 'nullable|string|max:255',
             'spotify_id' => 'nullable|string|max:100',
             'spotify_url' => 'nullable|string|max:255',
-            'apple_music_url' => [
-                'nullable',
-                'string',
-                'max:500',
-                'regex:~\Ahttps://music\.apple\.com/[a-z]{2}/album/(?:[^/?#]+/)?[0-9]+\?i=[0-9]+\z~',
-            ],
+            'apple_music_url' => $appleMusicUrlRules,
             'cover_url' => 'nullable|string|max:500',
+            'mixtape' => 'nullable|array:title,tracks|required_array_keys:title,tracks',
+            'mixtape.title' => 'required_with:mixtape|string|max:80',
+            'mixtape.tracks' => 'required_with:mixtape|array|list|min:3|max:5',
+            'mixtape.tracks.*' => 'required|array:track_title,track_artist,spotify_id,spotify_url,apple_music_url,cover_url,note',
+            'mixtape.tracks.*.track_title' => 'required|string|max:255',
+            'mixtape.tracks.*.track_artist' => 'required|string|max:255',
+            'mixtape.tracks.*.spotify_id' => 'nullable|alpha_num:ascii|max:100',
+            'mixtape.tracks.*.spotify_url' => 'nullable|url:https|max:255',
+            'mixtape.tracks.*.apple_music_url' => $appleMusicUrlRules,
+            'mixtape.tracks.*.cover_url' => 'nullable|url:http,https|max:500',
+            'mixtape.tracks.*.note' => 'nullable|string|max:180',
         ]);
 
         $original = null;
@@ -84,16 +97,19 @@ class GemaController extends Controller
 
         $recipient = trim($validated['recipient']);
         $title = ! empty($recipient) ? "Untuk {$recipient}." : 'Untuk seseorang.';
+        $mixtape = $validated['mixtape'] ?? null;
+        $leadTrack = $mixtape['tracks'][0] ?? $validated;
 
         $gema = Gema::create([
             'slug' => Str::lower(Str::random(8)),
             'title' => $title,
-            'track_title' => $validated['track_title'],
-            'track_artist' => $validated['track_artist'],
-            'spotify_id' => $validated['spotify_id'] ?? null,
-            'spotify_url' => $validated['spotify_url'] ?? null,
-            'apple_music_url' => $validated['apple_music_url'] ?? null,
-            'cover_url' => $validated['cover_url'] ?? null,
+            'track_title' => $leadTrack['track_title'],
+            'track_artist' => $leadTrack['track_artist'],
+            'spotify_id' => $leadTrack['spotify_id'] ?? null,
+            'spotify_url' => $leadTrack['spotify_url'] ?? null,
+            'apple_music_url' => $leadTrack['apple_music_url'] ?? null,
+            'cover_url' => $leadTrack['cover_url'] ?? null,
+            'mixtape' => $mixtape,
             'recipient' => $recipient,
             'sender' => ! empty($validated['sender']) ? trim($validated['sender']) : null,
             'message' => $validated['message'] ?? null,

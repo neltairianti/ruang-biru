@@ -12,16 +12,25 @@ export interface Track {
   cover_url?: string | null;
 }
 
-export interface Gema {
-  id: number;
-  slug: string;
-  title: string;
+export interface GemaTrack {
   track_title: string;
   track_artist: string;
   spotify_id?: string | null;
   spotify_url?: string | null;
   apple_music_url?: string | null;
   cover_url?: string | null;
+}
+
+export type Mixtape = {
+  title: string;
+  tracks: (GemaTrack & { note?: string | null })[];
+};
+
+export interface Gema extends GemaTrack {
+  id: number;
+  slug: string;
+  title: string;
+  mixtape?: Mixtape | null;
   recipient: string;
   sender?: string | null;
   message?: string | null;

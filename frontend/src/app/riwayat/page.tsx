@@ -38,7 +38,7 @@ export default function RiwayatPage() {
                   <TrackCover src={gema.cover_url} className="size-14 shrink-0 rounded-xl" />
                   <div className="min-w-0 flex-1 space-y-1 break-words">
                     <h2 className="font-bold">Untuk {gema.recipient}</h2>
-                    <p className="text-sm text-[var(--text-muted)]">{gema.track_title} · {gema.track_artist}</p>
+                    <p className="text-sm text-[var(--text-muted)]">{gema.mixtapeTitle ? `${gema.mixtapeTitle} · Mixtape` : `${gema.track_title} · ${gema.track_artist}`}</p>
                     <GemaCreatedDate createdAt={gema.created_at} />
                   </div>
                   <span aria-hidden="true" className="text-[var(--accent)]">↗</span>

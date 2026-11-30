@@ -1,4 +1,4 @@
-import { Gema, LockedGema, Track } from '@/types';
+import type { Gema, GemaTrack, LockedGema, Mixtape, Track } from '@/types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api';
 
@@ -110,13 +110,7 @@ export async function searchGemaRecipients(query: string, signal: AbortSignal): 
   return result.data;
 }
 
-export async function createGema(data: {
-  track_title: string;
-  track_artist: string;
-  spotify_id?: string | null;
-  spotify_url?: string | null;
-  apple_music_url?: string | null;
-  cover_url?: string | null;
+export async function createGema(data: (GemaTrack | { mixtape: Mixtape }) & {
   recipient: string;
   sender?: string;
   message?: string;

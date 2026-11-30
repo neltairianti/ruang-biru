@@ -3,7 +3,7 @@ import type { Gema } from '@/types';
 const storageKey = 'ruang-biru:gema-history';
 const changeEvent = 'gema-history-change';
 
-type HistoryEntry = Pick<Gema, 'slug' | 'recipient' | 'track_title' | 'track_artist' | 'cover_url' | 'created_at'>;
+type HistoryEntry = Pick<Gema, 'slug' | 'recipient' | 'track_title' | 'track_artist' | 'cover_url' | 'created_at'> & { mixtapeTitle?: string };
 
 export function readHistorySnapshot() {
   try {
@@ -39,7 +39,7 @@ export function subscribeToGemaHistory(onStoreChange: () => void) {
 
 export function saveGemaHistory(gema: Gema) {
   const { slug, recipient, track_title, track_artist, cover_url, created_at } = gema;
-  const entry: HistoryEntry = { slug, recipient, track_title, track_artist, cover_url, created_at };
+  const entry: HistoryEntry = { slug, recipient, track_title, track_artist, cover_url, created_at, mixtapeTitle: gema.mixtape?.title };
 
   try {
     const existing = parseGemaHistory(readHistorySnapshot());

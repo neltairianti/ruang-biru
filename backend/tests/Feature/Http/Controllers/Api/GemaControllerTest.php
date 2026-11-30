@@ -97,4 +97,42 @@ class GemaControllerTest extends TestCase
             ->assertJsonPath('data.original_gema.track_title', 'Rehat')
             ->assertJsonPath('data.original_gema.message', 'Istirahat dulu, ya.');
     }
+
+    public function test_scheduled_mixtape_keeps_track_order_and_notes_until_opening(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 23:59:59', 'Asia/Jakarta'));
+        $mixtape = [
+            'title' => 'Buat nemenin hari beratmu',
+            'tracks' => [
+                ['track_title' => 'Rehat', 'track_artist' => 'Kunto Aji', 'note' => 'Istirahat dulu, ya.'],
+                ['track_title' => 'Evaluasi', 'track_artist' => 'Hindia'],
+                ['track_title' => 'Sampai Jadi Debu', 'track_artist' => 'Banda Neira', 'note' => 'Aku ada.'],
+            ],
+        ];
+
+        $slug = $this->postJson('/api/gemas', [
+            'recipient' => 'Rara',
+            'open_on' => '2026-12-05',
+            'mixtape' => $mixtape,
+        ])->assertCreated()->assertJsonPath('data.track_title', 'Rehat')->json('data.slug');
+
+        $this->getJson("/api/gemas/{$slug}")->assertOk()->assertExactJson([
+            'success' => true,
+            'data' => ['locked' => true, 'recipient' => 'Rara', 'open_on' => '2026-12-05'],
+        ]);
+
+        $this->travelTo(Carbon::parse('2026-12-05 00:00:00', 'Asia/Jakarta'));
+        $this->getJson("/api/gemas/{$slug}")->assertOk()->assertJsonPath('data.mixtape', $mixtape);
+    }
+
+    public function test_mixtape_with_too_few_tracks_is_rejected(): void
+    {
+        $this->postJson('/api/gemas', [
+            'recipient' => 'Rara',
+            'mixtape' => [
+                'title' => 'Mixtape pendek',
+                'tracks' => [['track_title' => 'Rehat', 'track_artist' => 'Kunto Aji']],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors('mixtape.tracks');
+    }
 }

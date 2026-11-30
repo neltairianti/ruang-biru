@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/brand-logo';
 import { GemaCreatedDate } from '@/components/gema-created-date';
+import { MixtapePlayer } from '@/components/mixtape-player';
 import { TrackPlayer } from '@/components/track-player';
 import type { Gema, LockedGema } from '@/types';
 import { getGemaBySlug } from '@/lib/api';
@@ -28,7 +29,7 @@ function GemaDetailContent() {
   }, [slug]);
 
   useEffect(() => {
-    if (!gema || 'locked' in gema || (gema.slug !== slug && gema.id !== Number(slug))
+    if (!gema || 'locked' in gema || gema.mixtape || (gema.slug !== slug && gema.id !== Number(slug))
       || gema.spotify_id || appleMusicEmbedUrl(gema.apple_music_url)) return;
 
     const controller = new AbortController();
@@ -140,14 +141,23 @@ function GemaDetailContent() {
               </>
             ) : gema.title}
           </h1>
-          <div className="inline-block px-4 py-1.5 rounded-full bg-[var(--card)] text-sm font-semibold border border-white/15">
-            {gema.track_title} · <span className="text-[var(--text-muted)]">{gema.track_artist}</span>
-          </div>
+          {gema.mixtape ? (
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold wrap-anywhere">{gema.mixtape.title}</h2>
+              <p className="text-sm text-[var(--text-muted)]">Mixtape Gema · {gema.mixtape.tracks.length} lagu</p>
+            </div>
+          ) : (
+            <div className="inline-block px-4 py-1.5 rounded-full bg-[var(--card)] text-sm font-semibold border border-white/15">
+              {gema.track_title} · <span className="text-[var(--text-muted)]">{gema.track_artist}</span>
+            </div>
+          )}
           <GemaCreatedDate createdAt={gema.created_at} />
         </div>
 
-        <TrackPlayer spotifyId={gema.spotify_id} appleMusicUrl={appleMusicUrl} />
-        {(!gema.spotify_id || gema.spotify_url) && (
+        {gema.mixtape ? <MixtapePlayer key={gema.slug} mixtape={gema.mixtape} /> : (
+          <TrackPlayer spotifyId={gema.spotify_id} appleMusicUrl={appleMusicUrl} />
+        )}
+        {!gema.mixtape && (!gema.spotify_id || gema.spotify_url) && (
           <a
             href={providerUrl || `https://music.apple.com/id/search?term=${encodeURIComponent(`${gema.track_title} ${gema.track_artist}`)}`}
             target="_blank"

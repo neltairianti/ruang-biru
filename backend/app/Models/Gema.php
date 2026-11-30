@@ -30,11 +30,13 @@ class Gema extends Model
         'reveal_at',
         'open_on',
         'reply_to_gema_id',
+        'mixtape',
         'is_featured',
     ];
 
     protected $casts = [
         'is_featured' => 'boolean',
+        'mixtape' => 'array',
     ];
 
     public function scopeAvailable(Builder $query): Builder
