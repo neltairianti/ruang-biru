@@ -203,7 +203,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
               {isMixtape && (
                 <label className="grid gap-3 text-sm font-semibold">
                   <span>Judul Mixtape</span>
-                  <input required maxLength={80} value={mixtapeTitle} onChange={event => setMixtapeTitle(event.target.value)} placeholder="Buat nemenin hari beratmu" className="block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white" />
+                  <input required maxLength={80} value={mixtapeTitle} onChange={event => setMixtapeTitle(event.target.value)} placeholder="Contoh · Buat nemenin hari beratmu" className="block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white" />
                 </label>
               )}
 
