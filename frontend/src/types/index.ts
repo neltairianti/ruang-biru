@@ -12,6 +12,8 @@ export interface Track {
   cover_url?: string | null;
 }
 
+export type MixtapeDraftTrack = { track: Track; note: string };
+
 export interface GemaTrack {
   track_title: string;
   track_artist: string;

@@ -1,6 +1,4 @@
-import type { Track } from '@/types';
-
-export type MixtapeDraftTrack = { track: Track; note: string };
+import type { MixtapeDraftTrack } from '@/types';
 
 type MixtapeEditorProps = {
   tracks: MixtapeDraftTrack[];

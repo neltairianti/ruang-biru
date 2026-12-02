@@ -1,18 +1,40 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { MixtapeEditor, type MixtapeDraftTrack } from '@/components/mixtape-editor';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MixtapeEditor } from '@/components/mixtape-editor';
 import { TrackCover } from '@/components/track-cover';
 import { TrackPlayer } from '@/components/track-player';
 import type { Gema, GemaTrack, Track } from '@/types';
 import { createGema, getTracks, searchTracks } from '@/lib/api';
+import { clearGemaDraft, parseGemaDraft, readGemaDraftSnapshot, saveGemaDraft, type GemaDraft } from '@/lib/gema-draft';
 import { saveGemaHistory } from '@/lib/gema-history';
 import { formatGemaOpeningDate } from '@/lib/gema-opening-date';
 
 type StudioGemaProps = {
   replyTo?: Pick<Gema, 'slug' | 'sender' | 'track_title' | 'track_artist'>;
 };
+
+function emptyDraft(replyTo: StudioGemaProps['replyTo']): GemaDraft {
+  return {
+    replySlug: replyTo?.slug ?? null,
+    mode: 'single',
+    selectedTrack: null,
+    mixtapeTitle: '',
+    mixtapeTracks: [],
+    recipient: replyTo?.sender?.trim().slice(0, 50) ?? '',
+    sender: '',
+    message: '',
+    isScheduled: false,
+    openOn: '',
+  };
+}
+
+const subscribeToDraft = (onChange: () => void) => {
+  window.addEventListener('storage', onChange);
+  return () => window.removeEventListener('storage', onChange);
+};
+const serverDraftSnapshot = () => null;
 
 function trackKey(track: Track) {
   return [track.title, track.artist, track.album].join('|').normalize('NFKC').toLowerCase();
@@ -30,22 +52,76 @@ function toGemaTrack(track: Track): GemaTrack {
 }
 
 export function StudioGema({ replyTo }: StudioGemaProps) {
+  const snapshot = useSyncExternalStore(subscribeToDraft, readGemaDraftSnapshot, serverDraftSnapshot);
+
+  if (snapshot === null) {
+    return <section id="buat" className="section-space"><p className="site-width" role="status">Memuat form Gema…</p></section>;
+  }
+
+  return <StudioGemaDraftGate replyTo={replyTo} snapshot={snapshot} />;
+}
+
+function StudioGemaDraftGate({ replyTo, snapshot }: StudioGemaProps & { snapshot: string }) {
+  const [initialSnapshot] = useState(snapshot);
+  const [choice, setChoice] = useState<'resume' | 'new' | null>(null);
+  const saved = parseGemaDraft(initialSnapshot);
+
+  if (saved && choice === null) {
+    const sameContext = saved.replySlug === (replyTo?.slug ?? null);
+    const resumeHref = saved.replySlug
+      ? `/?${new URLSearchParams({ reply: saved.replySlug })}#buat`
+      : '/#buat';
+
+    return (
+      <section id="buat" className="section-space" style={{ background: 'var(--surface)' }}>
+        <div className="site-width">
+          <div className="glass space-y-4 rounded-3xl border border-white/10 p-5 sm:p-8">
+            <h2 className="text-2xl font-extrabold">Lanjutkan draf Gema?</h2>
+            <p className="text-sm text-[var(--text-muted)] wrap-anywhere">
+              {saved.mode === 'mixtape' ? 'Mixtape' : 'Gema'}
+              {saved.recipient.trim() ? ` untuk ${saved.recipient.trim()}` : ''}
+              {saved.mixtapeTitle.trim() ? ` · ${saved.mixtapeTitle.trim()}` : ''}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {sameContext ? (
+                <button type="button" onClick={() => setChoice('resume')} className="primary-action">Lanjutkan draf</button>
+              ) : (
+                <Link href={resumeHref} className="primary-action">Buka form draf</Link>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  clearGemaDraft(initialSnapshot);
+                  setChoice('new');
+                }}
+                className="rounded-xl px-4 py-3 text-sm font-semibold text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
+              >
+                Mulai baru
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-muted)]">Mulai baru akan menghapus draf ini dari browser.</p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return <StudioGemaForm replyTo={replyTo} initialSnapshot={choice === 'resume' ? initialSnapshot : ''} />;
+}
+
+function StudioGemaForm({ replyTo, initialSnapshot }: StudioGemaProps & { initialSnapshot: string }) {
+  const [draft, setDraft] = useState(() => parseGemaDraft(initialSnapshot) ?? emptyDraft(replyTo));
+  const savedSnapshot = useRef(initialSnapshot);
+  const { selectedTrack, mode, mixtapeTitle, mixtapeTracks, recipient, sender, message, isScheduled, openOn } = draft;
+  const draftSnapshot = JSON.stringify(draft);
+  const emptySnapshot = JSON.stringify(emptyDraft(replyTo));
+
   const [tracks, setTracks] = useState<Track[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
-  const [mode, setMode] = useState<'single' | 'mixtape'>('single');
-  const [mixtapeTitle, setMixtapeTitle] = useState('');
-  const [mixtapeTracks, setMixtapeTracks] = useState<MixtapeDraftTrack[]>([]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  // Form state
-  const [recipient, setRecipient] = useState(() => replyTo?.sender?.trim().slice(0, 50) ?? '');
-  const [sender, setSender] = useState('');
-  const [message, setMessage] = useState('');
-  const [isScheduled, setIsScheduled] = useState(false);
-  const [openOn, setOpenOn] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -54,6 +130,19 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
   const [historySaved, setHistorySaved] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (draftSnapshot === emptySnapshot) {
+      if (savedSnapshot.current) clearGemaDraft(savedSnapshot.current);
+      savedSnapshot.current = '';
+    } else if (draftSnapshot !== savedSnapshot.current && saveGemaDraft(draftSnapshot)) {
+      savedSnapshot.current = draftSnapshot;
+    }
+  }, [draftSnapshot, emptySnapshot]);
+
+  const updateDraft = (values: Partial<GemaDraft>) => {
+    setDraft(current => ({ ...current, ...values }));
+  };
 
   useEffect(() => {
     getTracks().then(setTracks);
@@ -112,12 +201,12 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
 
   const pickTrack = (track: Track) => {
     if (isMixtape) {
-      setMixtapeTracks(current => current.length >= 5 || current.some(entry => trackKey(entry.track) === trackKey(track))
+      setDraft(current => current.mixtapeTracks.length >= 5 || current.mixtapeTracks.some(entry => trackKey(entry.track) === trackKey(track))
         ? current
-        : [...current, { track, note: '' }]);
+        : { ...current, mixtapeTracks: [...current.mixtapeTracks, { track, note: '' }] });
       return;
     }
-    setSelectedTrack(track);
+    updateDraft({ selectedTrack: track });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -146,6 +235,10 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
       setHistorySaved(saveGemaHistory(newGema));
       setCreatedGema(newGema);
       setIsModalOpen(true);
+      if (savedSnapshot.current) clearGemaDraft(savedSnapshot.current);
+      savedSnapshot.current = '';
+      setDraft(emptyDraft(replyTo));
+      updateSearch('');
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Terjadi kesalahan';
       setSubmitError(`Gagal membuat gema. ${errorMessage}`);
@@ -183,7 +276,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
               {replyTo ? 'Balas dengan lagu' : 'Gema baru'}
             </h2>
 
-            <div className="space-y-7 p-5 sm:p-8">
+            <fieldset disabled={isSubmitting} className="min-w-0 space-y-7 p-5 sm:p-8">
               {replyTo && (
                 <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[var(--text-muted)] wrap-anywhere">
                   Membalas Gema{' '}
@@ -195,15 +288,15 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
               <fieldset className="space-y-2">
                 <legend className="text-sm font-semibold">Jenis Gema</legend>
                 <div className="flex flex-wrap gap-4 text-sm">
-                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={!isMixtape} onChange={() => setMode('single')} /> Satu lagu</label>
-                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={isMixtape} onChange={() => setMode('mixtape')} /> Mixtape</label>
+                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={!isMixtape} onChange={() => updateDraft({ mode: 'single' })} /> Satu lagu</label>
+                  <label className="inline-flex items-center gap-2"><input type="radio" name="gema-mode" checked={isMixtape} onChange={() => updateDraft({ mode: 'mixtape' })} /> Mixtape</label>
                 </div>
               </fieldset>
 
               {isMixtape && (
                 <label className="grid gap-3 text-sm font-semibold">
                   <span>Judul Mixtape</span>
-                  <input required maxLength={80} value={mixtapeTitle} onChange={event => setMixtapeTitle(event.target.value)} placeholder="Contoh · Buat nemenin hari beratmu" className="block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white" />
+                  <input required maxLength={80} value={mixtapeTitle} onChange={event => updateDraft({ mixtapeTitle: event.target.value })} placeholder="Contoh · Buat nemenin hari beratmu" className="block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white" />
                 </label>
               )}
 
@@ -296,12 +389,16 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                 </div>
 
                 {isMixtape ? (
-                  <MixtapeEditor tracks={mixtapeTracks} onChange={setMixtapeTracks} />
+                  <MixtapeEditor tracks={mixtapeTracks} onChange={entries => updateDraft({ mixtapeTracks: entries })} />
                 ) : selectedTrack && (
-                  <TrackPlayer
-                    spotifyId={selectedTrack.spotify_id}
-                    appleMusicUrl={selectedTrack.apple_music_url}
-                  />
+                  <>
+                    {!filteredTracks.some(track => track.id === selectedTrack.id) && (
+                      <p className="text-sm text-[var(--text-muted)] wrap-anywhere">
+                        Lagu dipilih · {selectedTrack.title} · {selectedTrack.artist}
+                      </p>
+                    )}
+                    <TrackPlayer spotifyId={selectedTrack.spotify_id} appleMusicUrl={selectedTrack.apple_music_url} />
+                  </>
                 )}
               </div>
 
@@ -321,7 +418,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                     aria-describedby="recipient-discoverability"
                     placeholder="Nama panggilan mereka"
                     value={recipient}
-                    onChange={e => setRecipient(e.target.value)}
+                    onChange={e => updateDraft({ recipient: e.target.value })}
                     maxLength={50}
                     className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/8 text-base text-white placeholder:text-[var(--text-dim)] focus:outline-none focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/20 transition-all"
                   />
@@ -336,7 +433,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                     id="sender"
                     placeholder="Kosongkan jika ingin anonim"
                     value={sender}
-                    onChange={e => setSender(e.target.value)}
+                    onChange={e => updateDraft({ sender: e.target.value })}
                     maxLength={32}
                     className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/8 text-base text-white placeholder:text-[var(--text-dim)] focus:outline-none focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/20 transition-all"
                   />
@@ -356,7 +453,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                   id="message"
                   placeholder="Tulis pesan untuk penerima"
                   value={message}
-                  onChange={e => setMessage(e.target.value)}
+                  onChange={e => updateDraft({ message: e.target.value })}
                   maxLength={180}
                   rows={3}
                   className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/8 text-base text-white placeholder:text-[var(--text-dim)] focus:outline-none focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/20 transition-all resize-none"
@@ -371,7 +468,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                 <select
                   id="reveal-at"
                   value={isScheduled ? 'scheduled' : 'now'}
-                  onChange={e => setIsScheduled(e.target.value === 'scheduled')}
+                  onChange={e => updateDraft({ isScheduled: e.target.value === 'scheduled' })}
                   className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/8 text-base text-white focus:outline-none focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/20 transition-all cursor-pointer"
                 >
                   <option value="now" className="bg-zinc-900">Dibuka kapan saja</option>
@@ -385,7 +482,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                       required
                       min={new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })}
                       value={openOn}
-                      onChange={event => setOpenOn(event.target.value)}
+                      onChange={event => updateDraft({ openOn: event.target.value })}
                       className="block w-full rounded-xl border border-white/8 bg-white/5 px-4 py-3 text-base text-white"
                     />
                   </label>
@@ -412,7 +509,7 @@ export function StudioGema({ replyTo }: StudioGemaProps) {
                 </span>
               </button>
 
-            </div>
+            </fieldset>
           </form>
         </div>
       </section>
