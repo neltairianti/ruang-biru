@@ -351,6 +351,5 @@ h1, h2, h3 { font-family: var(--font-manrope), sans-serif; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .detail-disc-spin { animation: vinylSpin 12s linear infinite paused; }
-  .detail-disc-spin.is-spinning { animation-play-state: running; }
+  .detail-disc-spin { animation: vinylSpin 12s linear infinite; }
 }
