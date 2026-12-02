@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
 import { TrackCover } from '@/components/track-cover';
 import { TrackPlayer } from '@/components/track-player';
 import { appleMusicEmbedUrl } from '@/lib/apple-music';
 import type { Mixtape } from '@/types';
 
-export function MixtapePlayer({ mixtape }: { mixtape: Mixtape }) {
-  const [selected, setSelected] = useState(0);
+export function MixtapePlayer({ mixtape, selected, onSelect }: {
+  mixtape: Mixtape;
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
   const track = mixtape.tracks[selected];
   const spotify = track.spotify_id && /^[a-zA-Z0-9]+$/.test(track.spotify_id);
   const apple = appleMusicEmbedUrl(track.apple_music_url);
@@ -23,7 +25,7 @@ export function MixtapePlayer({ mixtape }: { mixtape: Mixtape }) {
             <button
               type="button"
               aria-pressed={index === selected}
-              onClick={() => setSelected(index)}
+              onClick={() => onSelect(index)}
               className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors hover:bg-white/10 ${index === selected ? 'border-[var(--accent)] bg-white/10' : 'border-white/10 bg-white/5'}`}
             >
               <span aria-hidden="true" className="w-5 shrink-0 text-sm tabular-nums text-[var(--accent)]">{index + 1}</span>

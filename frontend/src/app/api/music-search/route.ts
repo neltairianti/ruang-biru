@@ -8,6 +8,8 @@ type AppleSong = {
   collectionName?: string;
   trackTimeMillis?: number;
   trackViewUrl?: string;
+  artworkUrl100?: string;
+  artworkUrl60?: string;
 };
 
 export async function GET(request: Request) {
@@ -34,6 +36,7 @@ export async function GET(request: Request) {
           title: song.trackName,
           artist: song.artistName,
           album: song.collectionName,
+          cover_url: (song.artworkUrl100 || song.artworkUrl60)?.replace(/^http:/, 'https:') ?? null,
           apple_music_url: embedUrl?.replace('embed.music.apple.com', 'music.apple.com').replace('&theme=dark', '') ?? null,
           duration: seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '',
           icon: 'sparkle',

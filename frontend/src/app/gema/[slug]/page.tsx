@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/brand-logo';
 import { GemaCreatedDate } from '@/components/gema-created-date';
+import { GemaRecord } from '@/components/gema-record';
 import { MixtapePlayer } from '@/components/mixtape-player';
 import { TrackPlayer } from '@/components/track-player';
 import type { Gema, LockedGema } from '@/types';
@@ -19,6 +20,7 @@ function GemaDetailContent() {
   const [gema, setGema] = useState<Gema | LockedGema | null>(null);
   const [loading, setLoading] = useState(true);
   const [legacySong, setLegacySong] = useState<{ slug: string; url: string } | null>(null);
+  const [mixtapeSelection, setMixtapeSelection] = useState<{ slug: string; index: number } | null>(null);
 
   useEffect(() => {
     if (slug) {
@@ -112,6 +114,8 @@ function GemaDetailContent() {
     : legacySong?.slug === slug ? legacySong.url : null;
   const providerUrl = gema.spotify_url || appleMusicUrl;
   const original = gema.original_gema;
+  const selectedIndex = mixtapeSelection?.slug === gema.slug ? mixtapeSelection.index : 0;
+  const recordTrack = gema.mixtape?.tracks[selectedIndex] ?? gema;
 
   return (
     <div className="min-h-screen detail-shell text-[var(--text)] flex flex-col justify-between p-6 sm:p-12">
@@ -124,9 +128,7 @@ function GemaDetailContent() {
 
       {/* Main Content */}
       <main className="max-w-xl mx-auto w-full py-12 text-center space-y-8">
-        <div className="relative mx-auto aspect-square w-44 sm:w-56" aria-hidden="true">
-          <div className="record-disc detail-disc"><span>rb</span></div>
-        </div>
+        <GemaRecord key={gema.slug} track={recordTrack} />
 
         {/* Message Headings */}
         <div className="space-y-3">
@@ -154,7 +156,13 @@ function GemaDetailContent() {
           <GemaCreatedDate createdAt={gema.created_at} />
         </div>
 
-        {gema.mixtape ? <MixtapePlayer key={gema.slug} mixtape={gema.mixtape} /> : (
+        {gema.mixtape ? (
+          <MixtapePlayer
+            mixtape={gema.mixtape}
+            selected={selectedIndex}
+            onSelect={index => setMixtapeSelection({ slug: gema.slug, index })}
+          />
+        ) : (
           <TrackPlayer spotifyId={gema.spotify_id} appleMusicUrl={appleMusicUrl} />
         )}
         {!gema.mixtape && (!gema.spotify_id || gema.spotify_url) && (

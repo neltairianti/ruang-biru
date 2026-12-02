@@ -275,7 +275,7 @@ h1, h2, h3 { font-family: var(--font-manrope), sans-serif; }
   box-shadow: 0 12px 32px #060a1680;
 }
 
-.record-disc span {
+.record-disc > span {
   display: grid;
   place-items: center;
   width: 28%;
@@ -340,3 +340,17 @@ h1, h2, h3 { font-family: var(--font-manrope), sans-serif; }
 }
 
 .record-disc.detail-disc { inset: 0; width: 100%; }
+
+.detail-disc-cover {
+  width: 28%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #151e37;
+  background: #afc4ff;
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .detail-disc-spin { animation: vinylSpin 12s linear infinite paused; }
+  .detail-disc-spin.is-spinning { animation-play-state: running; }
+}
