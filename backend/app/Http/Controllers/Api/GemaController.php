@@ -33,7 +33,7 @@ class GemaController extends Controller
     public function searchRecipients(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'q' => 'required|string|min:2|max:50',
+            'q' => 'required|string|min:1|max:50',
         ]);
 
         $name = strtr(Str::lower($validated['q']), ['!' => '!!', '%' => '!%', '_' => '!_']);

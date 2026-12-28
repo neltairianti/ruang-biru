@@ -17,7 +17,7 @@ export function RecipientSearch() {
   const current = result?.query === query ? result : null;
 
   useEffect(() => {
-    if (query.length < 2) return;
+    if (!query) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -36,8 +36,8 @@ export function RecipientSearch() {
     };
   }, [query]);
 
-  let status = 'Ketik minimal 2 karakter.';
-  if (query.length >= 2) {
+  let status = 'Ketik minimal 1 karakter.';
+  if (query) {
     if (!current) status = 'Mencari penerima…';
     else if (!current.matches) status = 'Pencarian sedang tidak tersedia. Coba lagi sebentar.';
     else if (current.matches.length === 0) status = 'Belum ada Gema untuk nama tersebut.';

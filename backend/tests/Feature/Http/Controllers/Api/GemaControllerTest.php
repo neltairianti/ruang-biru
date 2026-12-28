@@ -10,6 +10,20 @@ class GemaControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_recipient_search_accepts_one_letter_and_rejects_blank_input(): void
+    {
+        $gema = $this->postJson('/api/gemas', [
+            'recipient' => 'A',
+            'track_title' => 'Rehat',
+            'track_artist' => 'Kunto Aji',
+        ])->assertCreated()->json('data');
+
+        $this->getJson('/api/gemas/recipients?q=a')->assertOk()
+            ->assertJsonPath('data.0.slug', $gema['slug']);
+        $this->getJson('/api/gemas/recipients?q=%20')->assertUnprocessable()
+            ->assertJsonValidationErrors('q');
+    }
+
     public function test_scheduled_gema_becomes_available_at_midnight_wib(): void
     {
         $this->travelTo(Carbon::parse('2026-12-04 23:59:59', 'Asia/Jakarta'));
